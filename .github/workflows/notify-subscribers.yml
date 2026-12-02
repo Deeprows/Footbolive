@@ -32,6 +32,7 @@ jobs:
             echo "title=New Highlight Added" >> $GITHUB_OUTPUT
             echo "body=A new football highlight is now available on Deeprowss." >> $GITHUB_OUTPUT
           elif git diff --name-only HEAD^ HEAD | grep -q 'content/movies/movies.json'; then
+            echo "mode=movies" >> $GITHUB_OUTPUT
             echo "title=New Movie Added" >> $GITHUB_OUTPUT
             echo "body=A new movie just dropped on Deeprowss — watch it now!" >> $GITHUB_OUTPUT
           else
@@ -39,7 +40,14 @@ jobs:
             echo "body=Check out the latest update!" >> $GITHUB_OUTPUT
           fi
 
+      - name: Send trending movie notifications
+        if: steps.changed.outputs.mode == 'movies'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node scripts/send-notification.js --movies
+
       - name: Send push notification
+        if: steps.changed.outputs.mode != 'movies'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node scripts/send-notification.js "${{ steps.changed.outputs.title }}" "${{ steps.changed.outputs.body }}" "https://deeprowss.com/"
