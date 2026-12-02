@@ -7,6 +7,10 @@ on:
       - 'content/highlights/highlights.json'
       - 'content/movies/movies.json'
 
+concurrency:
+  group: deeprowss-push-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   notify:
     runs-on: ubuntu-latest
