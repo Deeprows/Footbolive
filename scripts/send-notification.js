@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { initializeApp, cert } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
@@ -45,28 +44,17 @@ async function sendToSubscribers(tokens, notificationTitle, notificationBody, li
 }
 
 async function sendTrendingMovies() {
-  const current = JSON.parse(
-    execFileSync("git", ["show", "HEAD:content/movies/movies.json"], { encoding: "utf8" })
-  );
-  let previous = [];
-  try {
-    previous = JSON.parse(
-      execFileSync("git", ["show", "HEAD^:content/movies/movies.json"], { encoding: "utf8" })
-    );
-  } catch {
-    console.log("Previous movie list unavailable; skipping initial bulk notification.");
-    return;
-  }
+  const token = process.env.TMDB_API_READ_ACCESS_TOKEN;
+  if (!token) throw new Error("TMDB_API_READ_ACCESS_TOKEN is not configured.");
 
-  const previousKeys = new Set(previous.map(movie => movie.url || movie.name));
-  const additions = current.filter(movie =>
-    movie && movie.name && (movie.url || movie.name) && !previousKeys.has(movie.url || movie.name)
-  );
-
-  if (!additions.length) {
-    console.log("No newly added movies to notify.");
-    return;
+  const response = await fetch("https://api.themoviedb.org/3/trending/movie/day?language=en-US", {
+    headers: { Authorization: `Bearer ${token}`, accept: "application/json" }
+  });
+  if (!response.ok) {
+    throw new Error(`TMDB trending request failed: ${response.status} ${await response.text()}`);
   }
+  const payload = await response.json();
+  const trending = (payload.results || []).filter(movie => movie && movie.id && movie.title);
 
   const day = new Date().toISOString().slice(0, 10);
   const dailyRef = db.collection("push_notification_daily").doc(`movies-${day}`);
@@ -74,12 +62,12 @@ async function sendTrendingMovies() {
   const dailyData = dailySnapshot.exists ? dailySnapshot.data() : {};
   const alreadySent = new Set(dailyData.movieKeys || []);
   const remaining = Math.max(0, 2 - Number(dailyData.count || 0));
-  const selected = additions
-    .filter(movie => !alreadySent.has(movie.url || movie.name))
+  const selected = trending
+    .filter(movie => !alreadySent.has(String(movie.id)))
     .slice(0, remaining);
 
   if (!selected.length) {
-    console.log("Daily movie notification limit reached or all new titles were already sent.");
+    console.log("No unsent trending movies available or daily limit reached.");
     return;
   }
 
@@ -90,18 +78,22 @@ async function sendTrendingMovies() {
   }
 
   for (const movie of selected) {
-    const movieKey = movie.url || movie.name;
-    const link = "https://deeprowss.com/";
+    const movieKey = String(movie.id);
+    const movieUrl = `https://www.themoviedb.org/movie/${movie.id}`;
+    const overview = (movie.overview || "A popular movie is trending today.").trim();
+    const shortOverview = overview.length > 110 ? `${overview.slice(0, 107)}…` : overview;
+
     await sendToSubscribers(
       tokens,
-      `🔥 Trending on Deeprowss: ${movie.name}`,
-      "A trending movie has just been added. Tap to watch now.",
-      link
+      `🔥 Trending Movie: ${movie.title}`,
+      shortOverview,
+      "https://deeprowss.com/"
     );
     await dailyRef.set({
       count: FieldValue.increment(1),
       movieKeys: FieldValue.arrayUnion(movieKey),
-      updatedAt: FieldValue.serverTimestamp()
+      updatedAt: FieldValue.serverTimestamp(),
+      lastMovieUrl: movieUrl
     }, { merge: true });
   }
 }
