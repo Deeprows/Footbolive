@@ -6,6 +6,8 @@ on:
       - 'content/football/matches.json'
       - 'content/highlights/highlights.json'
       - 'content/movies/movies.json'
+  schedule:
+    - cron: '0 10,18 * * *'
 
 concurrency:
   group: deeprowss-push-${{ github.ref }}
@@ -29,7 +31,9 @@ jobs:
       - name: Determine changed content type
         id: changed
         run: |
-          if git diff --name-only HEAD^ HEAD | grep -q 'content/football/matches.json'; then
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "mode=movies" >> $GITHUB_OUTPUT
+          elif git diff --name-only HEAD^ HEAD | grep -q 'content/football/matches.json'; then
             echo "title=New Football Match Added" >> $GITHUB_OUTPUT
             echo "body=A new match just went live on Deeprowss — check it out!" >> $GITHUB_OUTPUT
           elif git diff --name-only HEAD^ HEAD | grep -q 'content/highlights/highlights.json'; then
@@ -48,6 +52,7 @@ jobs:
         if: steps.changed.outputs.mode == 'movies'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TMDB_API_READ_ACCESS_TOKEN: ${{ secrets.TMDB_API_READ_ACCESS_TOKEN }}
         run: node scripts/send-notification.js --movies
 
       - name: Send push notification
