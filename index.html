@@ -7795,6 +7795,41 @@ function switchFootballScreen() {
   </script>
 
 
+
+  <!-- Soft original Deeprowss startup signature -->
+  <script>
+  (function(){
+    var played=false,started=Date.now();
+    function playDeeprowssChime(){
+      if(played||Date.now()-started>2600)return;
+      played=true;
+      try{
+        var AudioCtx=window.AudioContext||window.webkitAudioContext;
+        if(!AudioCtx)return;
+        var ctx=new AudioCtx(),t=ctx.currentTime+.04,master=ctx.createGain();
+        master.gain.value=.42;master.connect(ctx.destination);
+        [[523.25,.04,.72,.105],[783.99,.13,.88,.075],[659.25,.48,.82,.060],[987.77,.58,.88,.045]].forEach(function(n){
+          var osc=ctx.createOscillator(),gain=ctx.createGain();
+          osc.type='sine';osc.frequency.value=n[0];
+          gain.gain.setValueAtTime(.0001,t+n[1]);
+          gain.gain.linearRampToValueAtTime(n[3],t+n[1]+.075);
+          gain.gain.setValueAtTime(n[3],t+n[1]+n[2]-.32);
+          gain.gain.exponentialRampToValueAtTime(.0001,t+n[1]+n[2]);
+          osc.connect(gain);gain.connect(master);
+          osc.start(t+n[1]);osc.stop(t+n[1]+n[2]+.03);
+        });
+        if(ctx.state==='suspended')ctx.resume().catch(function(){});
+        window.setTimeout(function(){ctx.close().catch(function(){});},1800);
+      }catch(_){}
+    }
+    if(document.readyState==='complete'||document.readyState==='interactive')playDeeprowssChime();
+    else window.addEventListener('DOMContentLoaded',playDeeprowssChime,{once:true});
+    ['pointerdown','touchstart','keydown'].forEach(function(type){
+      window.addEventListener(type,playDeeprowssChime,{once:true,passive:true});
+    });
+  })();
+  </script>
+
 </body>
 
 </html>
